@@ -49,6 +49,8 @@ The light has presets (headlight, studio, top light, dramatic, back light, flat)
 hand: direction of the key light, which follows the camera or stays in the scene, fill and rim
 light, ambient light, highlights, soft shadows and ambient occlusion ([ADR 0043](adr/0043-colours-light-and-video.md)). "Looks" set
 curve, colours, light and background in one click: studio, clay, glass, gold, X-ray and glow.
+On a graphics card too slow for them, or without one, shadows and occlusion are left out and a
+note under the lighting offers to draw them anyway.
 "Record video" makes a video of the view as MP4 (WebM in Firefox) up to 3840 × 2160: a
 turntable, a swing, an orbit, a sweep of the cut into the part, a zoom or a flight through the
 saved views. The browser encodes it; nothing is installed for it. Drag turns the part,

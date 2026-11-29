@@ -702,6 +702,12 @@ class VolumeViewer {
     this.edges = 0;             // edge emphasis of the transfer function, 0..1
     this.materialOpacity = new Array(8).fill(1);  // of material m at m - 1, transfer function
     this.look = null;           // the look last chosen (lighting.js), for the picker
+    // Shadows and occlusion are left out on a graphics card too slow for them: one the browser
+    // emulates on the processor, or one whose first frames with them took too long (lighting.js
+    // shadowsTooSlow). `shadowsAnyway` draws them all the same; `onGraphics` hears of a change.
+    this.graphics = { software: false, slow: null, times: [], warm: false };
+    this.shadowsAnyway = false;
+    this.onGraphics = null;
     this.renderSize = null;     // {width, height} in pixels while a video is recorded
     this.surfaceColor = [209, 214, 219];
     // Regions of the scan, drawn translucent over it: {key, color [r, g, b], triangles} with the
@@ -853,6 +859,8 @@ class VolumeViewer {
     }
     this.canvas = canvas;
     this.gl = attachContext(canvas, (gl) => this.setup(gl), () => this.lose());
+    this.graphics.software = isSoftwareRenderer(graphicsRenderer(this.gl));
+    this.onGraphics?.(this.graphics);
     attachOrbitInput(canvas, this, {
       clampTarget: (t) => t.map((c) => Math.min(Math.max(c, -0.6), 0.6)),
     });
@@ -1461,10 +1469,34 @@ class VolumeViewer {
     gl.uniform1f(uniform('lightShininess'), l.shininess);
     gl.uniform1f(uniform('lightFillStrength'), l.fill);
     gl.uniform1f(uniform('lightRim'), l.rim);
-    // Shadows in a translucent view need the lighting of its samples.
-    const lit = this.mode !== 2 && (this.mode !== 1 || this.shading);
-    gl.uniform1f(uniform('shadowStrength'), lit ? l.shadows : 0);
-    gl.uniform1f(uniform('occlusionStrength'), lit ? l.occlusion : 0);
+    const shadows = this.shadowsDrawn();
+    gl.uniform1f(uniform('shadowStrength'), shadows ? l.shadows : 0);
+    gl.uniform1f(uniform('occlusionStrength'), shadows ? l.occlusion : 0);
+  }
+
+  /// Whether the lighting asks for shadows or occlusion in the current mode. Shadows in a
+  /// translucent view need the lighting of its samples; the maximum intensity projection is not
+  /// lit.
+  shadowsWanted() {
+    const l = normalizeLighting(this.lighting);
+    return this.mode !== 2 && (this.mode !== 1 || this.shading) && (l.shadows > 0 || l.occlusion > 0);
+  }
+
+  /// Whether the graphics card is taken as too slow for shadows and occlusion.
+  tooSlowForShadows() {
+    return this.graphics.software || this.graphics.slow === true;
+  }
+
+  /// Whether shadows and occlusion are drawn: wanted, and the card is fast enough or the user
+  /// asked for them anyway.
+  shadowsDrawn() {
+    return this.shadowsWanted() && (this.shadowsAnyway || !this.tooSlowForShadows());
+  }
+
+  /// Draws them although the card is slow (true), or leaves them out again (false).
+  setShadowsAnyway(on) {
+    this.shadowsAnyway = on;
+    this.requestDraw();
   }
 
   /// The feedback pass at an eighth of the resolution: which bricks the picture wants, then
@@ -1543,7 +1575,26 @@ class VolumeViewer {
     gl.useProgram(this.program);
     this.setVolumeUniforms(this.program, width, height);
     gl.bindVertexArray(this.vao);
+    // The first frames with shadows in the view (not pictures or videos) are timed, waiting for
+    // the card to finish, until shadowsTooSlow decides.
+    const timed = !this.renderSize && this.graphics.slow === null && this.shadowsDrawn() &&
+      !this.shadowsAnyway;
+    const start = timed ? performance.now() : 0;
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (timed) {
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      // The first frame also compiles the shaders in many drivers; it does not count.
+      if (this.graphics.warm) {
+        this.graphics.times.push(performance.now() - start);
+        this.graphics.slow = shadowsTooSlow(this.graphics.times);
+        if (this.graphics.slow !== null) this.onGraphics?.(this.graphics);
+        // Drawn again without them, or for the next timed frame.
+        if (this.graphics.slow !== false) this.requestDraw();
+      } else {
+        this.graphics.warm = true;
+        this.requestDraw();
+      }
+    }
     const box = this.boxHalf();
     const { eye, forward, right, up } = this.camera();
     const meshKind = { 3: 'surface', 4: 'deviation', 5: 'wall_thickness' }[this.mode];

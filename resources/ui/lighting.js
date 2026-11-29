@@ -131,6 +131,30 @@ function lookSettings(name, threshold, presets = transferPresetFunction()) {
   return { volume, background: look.background, transfer };
 }
 
+/// Whether the browser draws WebGL without a graphics card, on the processor: SwiftShader,
+/// llvmpipe and the like (`renderer` as graphicsRenderer in orbit.js gives it).
+function isSoftwareRenderer(renderer) {
+  return typeof renderer === 'string' &&
+    /swiftshader|llvmpipe|softpipe|software|basic render driver/i.test(renderer);
+}
+
+/// Frames timed with shadows or occlusion before deciding, and the time one may take.
+const SHADOW_FRAMES_TIMED = 3;
+const SHADOW_FRAME_MS = 200;
+
+/// Whether the graphics card is too slow for shadows and occlusion, from the times in ms of the
+/// frames drawn with them so far: true once most of SHADOW_FRAMES_TIMED took longer than
+/// SHADOW_FRAME_MS, false once most were faster, null while it is open. A frame of over five
+/// times the limit decides at once, so a slow card is found on the first frame.
+function shadowsTooSlow(times) {
+  if (times.some((t) => t > 5 * SHADOW_FRAME_MS)) return true;
+  const slow = times.filter((t) => t > SHADOW_FRAME_MS).length;
+  const needed = Math.floor(SHADOW_FRAMES_TIMED / 2) + 1;
+  if (slow >= needed) return true;
+  if (times.length - slow >= needed) return false;
+  return null;
+}
+
 function transferPresetFunction() {
   if (typeof transferPreset === 'function') return transferPreset;
   return require('./transfer.js').transferPreset;  // in node
@@ -138,9 +162,10 @@ function transferPresetFunction() {
 
 if (typeof window !== 'undefined') {
   Object.assign(window, { DEFAULT_LIGHTING, LIGHTING_PRESETS, LOOKS, lightDirections,
-    lightingPreset, lookSettings, normalizeLighting });
+    lightingPreset, lookSettings, normalizeLighting, isSoftwareRenderer, shadowsTooSlow,
+    SHADOW_FRAMES_TIMED });
 }
 if (typeof module !== 'undefined') {
   module.exports = { DEFAULT_LIGHTING, LIGHTING_PRESETS, LOOKS, lightDirections, lightingPreset,
-    lookSettings, normalizeLighting };
+    lookSettings, normalizeLighting, isSoftwareRenderer, shadowsTooSlow, SHADOW_FRAME_MS };
 }

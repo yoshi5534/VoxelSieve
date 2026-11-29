@@ -2740,7 +2740,35 @@ function lightingControls(volume, update) {
     fill();
   });
   fill();
-  return [el('div', { className: 'field-row' }, icon('sun'), preset), details];
+  return [el('div', { className: 'field-row' }, icon('sun'), preset), shadowNote(volume),
+    details];
+}
+
+/// Why the 3D view leaves out shadows and occlusion on a slow graphics card, with the choice to
+/// draw them anyway, remembered per browser.
+function shadowNote(volume) {
+  const anyway = el('input', { type: 'checkbox', checked: volume.shadowsAnyway });
+  const text = el('span');
+  const note = el('label', { className: 'hint shadow-note', title: 'Shadows and occlusion ' +
+    'make each frame several times slower; on this graphics card the view would stop ' +
+    'answering while it draws.' }, text, ' ', anyway, ' Draw them anyway');
+  const refresh = () => {
+    note.hidden = !volume.tooSlowForShadows();
+    text.textContent = volume.graphics.software
+      ? 'Shadows and occlusion are off: the browser draws without a graphics card.'
+      : 'Shadows and occlusion are off: the graphics card took too long for them.';
+  };
+  anyway.addEventListener('change', () => {
+    volume.setShadowsAnyway(anyway.checked);
+    try {
+      localStorage.setItem('voxelsieve.shadowsAnyway', anyway.checked ? '1' : '0');
+    } catch {
+      // A browser without storage asks again next time.
+    }
+  });
+  volume.onGraphics = refresh;
+  refresh();
+  return note;
 }
 
 /// The video of the 3D view in one click (video.js), with its motion, length, frame rate and
@@ -2843,7 +2871,15 @@ function colorMapOptions(selected) {
 }
 
 function renderVolumeView(panel, dataset, ctx) {
-  const volume = state.volume ?? (state.volume = new VolumeViewer());
+  if (!state.volume) {
+    state.volume = new VolumeViewer();
+    try {
+      state.volume.shadowsAnyway = localStorage.getItem('voxelsieve.shadowsAnyway') === '1';
+    } catch {
+      // Without storage the shadows follow the graphics card.
+    }
+  }
+  const volume = state.volume;
   // The transfer function outlives re-rendering; it is reset when another volume is loaded.
   const transfer = state.transfer ??
     (state.transfer = { key: null, preset: null, colorMap: 'viridis', points: null });
