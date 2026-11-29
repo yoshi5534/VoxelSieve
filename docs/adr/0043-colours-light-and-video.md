@@ -44,6 +44,15 @@ gives most to it, and scale the whole pixel. What blocks the light is the same t
 seen: the grey threshold and the shown materials in the surface view, the opacity of the
 transfer function in the translucent one. The cut opens the part for the light as for the eye.
 
+**No shadows on a slow graphics card.** Shadows and occlusion make a frame several times slower.
+Where the browser draws without a graphics card (SwiftShader, llvmpipe, the basic render driver:
+the unmasked renderer names it), they are left out from the start. Otherwise the first frames
+with them in the view are timed, waiting for the card to finish (one pixel read back): the
+first does not count, since many drivers compile the shaders then, and when two of the next
+three take over 200 ms, or one over a second, they are left out too. The rest of the light
+stays. A note under the lighting says so, with "Draw them anyway", remembered per browser.
+Pictures of the looks and videos follow the same choice.
+
 **Edge emphasis** scales the opacity of the transfer function by the gradient: surfaces, pore
 walls and boundaries between materials stay, the inside clears. **Per-material opacity** and
 **palettes** (vivid, pastel, metals, colour-blind safe) make a segmented part readable in the

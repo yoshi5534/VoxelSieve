@@ -6,6 +6,11 @@
   graphics card of computers with two, and "View settings" names the card the view renders on,
   so a view left on the integrated graphics shows.
 
+- **No shadows on a slow graphics card**: the 3D view leaves out shadows and ambient occlusion
+  when the browser draws without a graphics card or the first frames with them take too long,
+  so the view keeps answering; the rest of the light stays. A note under the lighting says so
+  and can draw them anyway (ADR 0043).
+
 - **HDF5 and NeXus volumes** (ADR 0045): reconstructions in HDF5 files (`.h5`, `.hdf5`, `.nxs`)
   are imported with the HDF5 library, the largest volume or the one named by `dataset`, with the
   voxel size from the dataset's attributes where it has them (operation `import_hdf5`,

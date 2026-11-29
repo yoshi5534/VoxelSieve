@@ -90,3 +90,26 @@ console.log('lighting tests passed');
   assert.equal(graphicsRenderer(gl(null)), 'WebKit WebGL');
   assert.equal(graphicsRenderer(null), null);
 }
+
+// Shadows and occlusion are left out on a graphics card too slow for them (ADR 0043).
+{
+  const { isSoftwareRenderer, shadowsTooSlow, SHADOW_FRAME_MS } = require(path.join(__dirname,
+    '../../resources/ui/lighting.js'));
+  assert.equal(isSoftwareRenderer('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) ' +
+    '(0x0000C0DE)), SwiftShader driver)'), true);
+  assert.equal(isSoftwareRenderer('llvmpipe (LLVM 15.0.7, 256 bits)'), true);
+  assert.equal(isSoftwareRenderer('ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11)'),
+    true);
+  assert.equal(isSoftwareRenderer('ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11)'), false);
+  assert.equal(isSoftwareRenderer(null), false);
+  const fast = SHADOW_FRAME_MS / 4;
+  const slow = SHADOW_FRAME_MS * 2;
+  assert.equal(shadowsTooSlow([]), null);
+  assert.equal(shadowsTooSlow([slow]), null, 'one slow frame may be the first upload');
+  assert.equal(shadowsTooSlow([slow, slow]), true);
+  assert.equal(shadowsTooSlow([fast, fast]), false);
+  assert.equal(shadowsTooSlow([slow, fast]), null);
+  assert.equal(shadowsTooSlow([slow, fast, fast]), false);
+  assert.equal(shadowsTooSlow([SHADOW_FRAME_MS * 6]), true, 'a very slow frame decides at once');
+}
+console.log('shadow tests passed');
